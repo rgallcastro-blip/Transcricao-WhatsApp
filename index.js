@@ -68,6 +68,7 @@ function estatisticas() {
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
+  const method = req.method || 'GET';
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');
 
