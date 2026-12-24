@@ -46,15 +46,13 @@ def transcrever():
             arquivo.save(tmp.name)
             caminho_tmp = tmp.name
 
-        # Pré-processa o áudio
-        caminho_processado = converter_para_wav(caminho_tmp)
-
         # Transcreve com faster-whisper (retorna gerador de segmentos)
         segmentos, _ = MODELO.transcribe(
-            caminho_processado,
+            caminho_tmp,
             language="pt",
             temperature=0,
-            condition_on_previous_text=False
+            condition_on_previous_text=False,
+            vad_filter=True
         )
         texto = "".join(segment.text for segment in segmentos).strip()
 
@@ -65,17 +63,10 @@ def transcrever():
 
     finally:
         # Limpa arquivos temporários
-        for caminho in [caminho_tmp]:
-            try:
-                if caminho and os.path.exists(caminho):
-                    os.remove(caminho)
-            except (OSError, TypeError):
-                pass
         if caminho_tmp:
-            caminho_conv = os.path.splitext(caminho_tmp)[0] + "_converted.wav"
             try:
-                if os.path.exists(caminho_conv):
-                    os.remove(caminho_conv)
+                if os.path.exists(caminho_tmp):
+                    os.remove(caminho_tmp)
             except OSError:
                 pass
 
