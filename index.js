@@ -22,9 +22,9 @@ const MENSAGEM_ALMOCO =
 // Exemplo: '5511999999999'
 const CONTATO_TRANSCRICAO = '5524993278283';
 
-// URL do serviço de transcrição na web (Render.com, Railway, etc.)
+// URL do serviço de transcrição local (rodando na mesma máquina)
 // Deixe em branco para desabilitar a transcrição remota.
-const SERVICO_TRANSCRICAO_URL = 'https://transcricao-whatsapp.onrender.com';
+const SERVICO_TRANSCRICAO_URL = 'http://localhost:5000';
 
 // Pasta para salvar áudios temporários
 const AUDIO_TEMP_DIR = path.join(__dirname, 'audios_temp');

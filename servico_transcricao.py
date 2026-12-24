@@ -1,20 +1,19 @@
 import os
-import subprocess
 import tempfile
 from flask import Flask, request, jsonify
-import whisper
+from faster_whisper import WhisperModel
 
 app = Flask(__name__)
 
 # Carrega o modelo uma única vez ao iniciar o servidor
-# "tiny" eh o modelo mais leve (cabe nos 512 MB do plano gratuito do Render)
-MODELO = whisper.load_model("tiny")
-
+# "base" com compute_type="int8" equilibra qualidade e consumo de RAM localmente
+MODELO = WhisperModel("base", device="cpu", compute_type="int8")
 
 def converter_para_wav(caminho_entrada):
     """Converte o áudio para WAV 16kHz mono, ideal para o Whisper."""
     caminho_saida = os.path.splitext(caminho_entrada)[0] + "_converted.wav"
     try:
+        import subprocess
         subprocess.run([
             "ffmpeg", "-y",
             "-i", caminho_entrada,
@@ -25,26 +24,7 @@ def converter_para_wav(caminho_entrada):
         ], check=True, capture_output=True)
         return caminho_saida
     except (subprocess.CalledProcessError, FileNotFoundError) as e:
-        # Se o ffmpeg não estiver disponível, prossegue com o arquivo original
         print(f"[AVISO] ffmpeg não disponível, usando arquivo original: {e}")
-        return caminho_entrada
-
-
-def converter_para_wav(caminho_entrada):
-    """Converte o áudio para WAV 16kHz mono, ideal para o Whisper."""
-    caminho_saida = os.path.splitext(caminho_entrada)[0] + "_converted.wav"
-    try:
-        subprocess.run([
-            "ffmpeg", "-y",
-            "-i", caminho_entrada,
-            "-ar", "16000",
-            "-ac", "1",
-            "-c:a", "pcm_s16le",
-            caminho_saida
-        ], check=True, capture_output=True)
-        return caminho_saida
-    except (subprocess.CalledProcessError, FileNotFoundError) as e:
-        print(f"[AVISO] ffmpeg nao disponível, usando arquivo original: {e}")
         return caminho_entrada
 
 
@@ -64,17 +44,18 @@ def transcrever():
             arquivo.save(tmp.name)
             caminho_tmp = tmp.name
 
-        # Pré-processa o áudio para WAV (necessario para o openai-whisper)
+        # Pré-processa o áudio para WAV
         caminho_processado = converter_para_wav(caminho_tmp)
 
-        # Transcreve com openai-whisper (retorna dicionario com "text")
-        resultado = MODELO.transcribe(
+        # Transcreve com faster-whisper (retorna gerador de segmentos)
+        segmentos, _ = MODELO.transcribe(
             caminho_processado,
             language="pt",
             temperature=0,
-            condition_on_previous_text=False
+            condition_on_previous_text=False,
+            vad_filter=True
         )
-        texto = resultado["text"].strip()
+        texto = "".join(segment.text for segment in segmentos).strip()
 
         return jsonify({"texto": texto})
 
@@ -89,7 +70,6 @@ def transcrever():
                     os.remove(caminho_tmp)
             except OSError:
                 pass
-        if caminho_tmp:
             caminho_conv = os.path.splitext(caminho_tmp)[0] + "_converted.wav"
             try:
                 if os.path.exists(caminho_conv):
