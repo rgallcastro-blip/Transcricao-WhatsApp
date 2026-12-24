@@ -24,7 +24,9 @@ def converter_para_wav(caminho_entrada):
             caminho_saida
         ], check=True, capture_output=True)
         return caminho_saida
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        # Se o ffmpeg não estiver disponível, prossegue com o arquivo original
+        print(f"[AVISO] ffmpeg não disponível, usando arquivo original: {e}")
         return caminho_entrada
 
 
@@ -37,12 +39,13 @@ def transcrever():
     if arquivo.filename == "":
         return jsonify({"erro": "Nome de arquivo inválido"}), 400
 
-    # Salva o arquivo recebido temporariamente
-    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(arquivo.filename)[1]) as tmp:
-        arquivo.save(tmp.name)
-        caminho_tmp = tmp.name
-
+    caminho_tmp = None
     try:
+        # Salva o arquivo recebido temporariamente
+        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(arquivo.filename)[1]) as tmp:
+            arquivo.save(tmp.name)
+            caminho_tmp = tmp.name
+
         # Pré-processa o áudio
         caminho_processado = converter_para_wav(caminho_tmp)
 
@@ -66,14 +69,15 @@ def transcrever():
             try:
                 if caminho and os.path.exists(caminho):
                     os.remove(caminho)
+            except (OSError, TypeError):
+                pass
+        if caminho_tmp:
+            caminho_conv = os.path.splitext(caminho_tmp)[0] + "_converted.wav"
+            try:
+                if os.path.exists(caminho_conv):
+                    os.remove(caminho_conv)
             except OSError:
                 pass
-        caminho_conv = os.path.splitext(caminho_tmp)[0] + "_converted.wav"
-        try:
-            if os.path.exists(caminho_conv):
-                os.remove(caminho_conv)
-        except OSError:
-            pass
 
 
 @app.route("/health", methods=["GET"])
