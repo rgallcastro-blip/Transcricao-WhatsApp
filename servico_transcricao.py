@@ -1,13 +1,13 @@
 import os
 import tempfile
 from flask import Flask, request, jsonify
-from faster_whisper import WhisperModel
+import whisper
 
 app = Flask(__name__)
 
 # Carrega o modelo uma única vez ao iniciar o servidor
-# "base" com compute_type="int8" equilibra qualidade e consumo de RAM localmente
-MODELO = WhisperModel("base", device="cpu", compute_type="int8")
+# "tiny" eh o modelo mais leve (cabe em menos RAM localmente)
+MODELO = whisper.load_model("tiny")
 
 def converter_para_wav(caminho_entrada):
     """Converte o áudio para WAV 16kHz mono, ideal para o Whisper."""
@@ -47,15 +47,14 @@ def transcrever():
         # Pré-processa o áudio para WAV
         caminho_processado = converter_para_wav(caminho_tmp)
 
-        # Transcreve com faster-whisper (retorna gerador de segmentos)
-        segmentos, _ = MODELO.transcribe(
+        # Transcreve com openai-whisper (retorna dicionario com "text")
+        resultado = MODELO.transcribe(
             caminho_processado,
             language="pt",
             temperature=0,
-            condition_on_previous_text=False,
-            vad_filter=True
+            condition_on_previous_text=False
         )
-        texto = "".join(segment.text for segment in segmentos).strip()
+        texto = resultado["text"].strip()
 
         return jsonify({"texto": texto})
 
