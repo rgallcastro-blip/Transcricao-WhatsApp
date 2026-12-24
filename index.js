@@ -26,6 +26,9 @@ const CONTATO_TRANSCRICAO = '5524993278283';
 // Deixe em branco para desabilitar a transcrição remota.
 const SERVICO_TRANSCRICAO_URL = 'http://localhost:5000';
 
+// Controle de transcrição via dashboard
+let transcricaoHabilitada = true;
+
 // Pasta para salvar áudios temporários
 const AUDIO_TEMP_DIR = path.join(__dirname, 'audios_temp');
 
@@ -69,6 +72,20 @@ const server = http.createServer((req, res) => {
   if (url === '/api/logs') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ logs, stats: estatisticas() }));
+    return;
+  }
+
+  if (url === '/api/status') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ transcricaoHabilitada, servicoUrl: SERVICO_TRANSCRICAO_URL }));
+    return;
+  }
+
+  if (url === '/api/toggle-transcricao') {
+    transcricaoHabilitada = !transcricaoHabilitada;
+    log('SISTEMA', `Transcrição ${transcricaoHabilitada ? 'habilitada' : 'desabilitada'} via dashboard`);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ transcricaoHabilitada }));
     return;
   }
 
@@ -136,6 +153,13 @@ const server = http.createServer((req, res) => {
     </div>
   </div>
 
+  <div class="card">
+    <h3>Controle de Transcrição</h3>
+    <div id="status-transcricao" class="valor">Carregando...</div>
+    <div class="label" id="label-transcricao">Serviço: <span id="servico-url">-</span></div>
+    <button class="btn" id="btn-toggle-transcricao">Alternar transcrição</button>
+  </div>
+
   <div class="logs">
     <div class="logs-header">
       Logs em tempo real
@@ -154,15 +178,15 @@ const server = http.createServer((req, res) => {
 <script>
 async function atualizar() {
   try {
-    const r = await fetch('/api/logs');
-    const d = await r.json();
-    document.getElementById('stat-total').textContent = d.stats.total;
-    document.getElementById('stat-mensagens').textContent = d.stats.mensagens;
-    document.getElementById('stat-audios').textContent = d.stats.audios;
-    document.getElementById('stat-erros').textContent = d.stats.erros;
+    const rLogs = await fetch('/api/logs');
+    const dLogs = await rLogs.json();
+    document.getElementById('stat-total').textContent = dLogs.stats.total;
+    document.getElementById('stat-mensagens').textContent = dLogs.stats.mensagens;
+    document.getElementById('stat-audios').textContent = dLogs.stats.audios;
+    document.getElementById('stat-erros').textContent = dLogs.stats.erros;
     const corpo = document.getElementById('corpo-logs');
     corpo.innerHTML = '';
-    for (const l of d.logs.slice().reverse()) {
+    for (const l of dLogs.logs.slice().reverse()) {
       const cls = l.evento === 'ERRO' ? 'badge-erro' : (l.evento === 'AUDIO_PROCESSADO' ? 'badge-ok' : 'badge-info');
       const tr = document.createElement('tr');
       tr.innerHTML = '<td>' + l.tempo + '</td>' +
@@ -170,12 +194,29 @@ async function atualizar() {
         '<td>' + (l.dados || '-') + '</td>';
       corpo.appendChild(tr);
     }
+
+    const rStatus = await fetch('/api/status');
+    const dStatus = await rStatus.json();
+    const elStatus = document.getElementById('status-transcricao');
+    const elBtn = document.getElementById('btn-toggle-transcricao');
+    const elUrl = document.getElementById('servico-url');
+    elStatus.textContent = dStatus.transcricaoHabilitada ? 'HABILITADA' : 'DESABILITADA';
+    elStatus.className = 'valor ' + (dStatus.transcricaoHabilitada ? 'badge-ok' : 'badge-erro');
+    elBtn.textContent = dStatus.transcricaoHabilitada ? 'Desabilitar transcrição' : 'Habilitar transcrição';
+    elUrl.textContent = dStatus.servicoUrl || '(não configurado)';
+    elBtn.style.background = dStatus.transcricaoHabilitada ? '#c0392b' : '#1b7a3d';
+
     document.getElementById('hora').textContent = new Date().toLocaleTimeString('pt-BR');
     document.getElementById('rodape').textContent = 'Última atualização: ' + new Date().toLocaleString('pt-BR');
   } catch (e) {
     document.getElementById('rodape').textContent = 'Erro ao carregar logs: ' + e.message;
   }
 }
+
+document.getElementById('btn-toggle-transcricao').addEventListener('click', async () => {
+  await fetch('/api/toggle-transcricao', { method: 'POST' });
+});
+
 setInterval(atualizar, 3000);
 atualizar();
 </script>
@@ -254,6 +295,11 @@ function formatarTelefone(telefone) {
 
 // Transcreve áudio enviando para o serviço web (não consome CPU/RAM local)
 async function transcreverAudioRemoto(caminhoArquivo) {
+  if (!transcricaoHabilitada) {
+    log('SISTEMA', 'Transcrição desabilitada via dashboard');
+    return null;
+  }
+
   if (!SERVICO_TRANSCRICAO_URL) {
     console.warn('[AVISO] SERVICO_TRANSCRICAO_URL não configurado. Transcrição indisponível.');
     return null;
