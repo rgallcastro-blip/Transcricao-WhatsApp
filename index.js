@@ -272,7 +272,12 @@ async function transcreverAudioRemoto(caminhoArquivo) {
     });
 
     if (!resposta.ok) {
-      console.error(`[ERRO] Serviço de transcrição respondeu ${resposta.status}`);
+      let detalheErro = '';
+      try {
+        const erroJson = await resposta.json();
+        detalheErro = ` - ${erroJson.erro || ''}`;
+      } catch (_) {}
+      console.error(`[ERRO] Serviço de transcrição respondeu ${resposta.status}${detalheErro}`);
       return null;
     }
 
