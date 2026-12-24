@@ -2,13 +2,13 @@ import os
 import subprocess
 import tempfile
 from flask import Flask, request, jsonify
-from faster_whisper import WhisperModel
+import whisper
 
 app = Flask(__name__)
 
 # Carrega o modelo uma única vez ao iniciar o servidor
-# compute_type="int8" reduz o uso de RAM com perda mínima de qualidade
-MODELO = WhisperModel("base", device="cpu", compute_type="int8")
+# "tiny" eh o modelo mais leve (cabe nos 512 MB do plano gratuito do Render)
+MODELO = whisper.load_model("tiny")
 
 
 def converter_para_wav(caminho_entrada):
@@ -30,6 +30,24 @@ def converter_para_wav(caminho_entrada):
         return caminho_entrada
 
 
+def converter_para_wav(caminho_entrada):
+    """Converte o áudio para WAV 16kHz mono, ideal para o Whisper."""
+    caminho_saida = os.path.splitext(caminho_entrada)[0] + "_converted.wav"
+    try:
+        subprocess.run([
+            "ffmpeg", "-y",
+            "-i", caminho_entrada,
+            "-ar", "16000",
+            "-ac", "1",
+            "-c:a", "pcm_s16le",
+            caminho_saida
+        ], check=True, capture_output=True)
+        return caminho_saida
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
+        print(f"[AVISO] ffmpeg nao disponível, usando arquivo original: {e}")
+        return caminho_entrada
+
+
 @app.route("/transcrever", methods=["POST"])
 def transcrever():
     if "audio" not in request.files:
@@ -46,15 +64,17 @@ def transcrever():
             arquivo.save(tmp.name)
             caminho_tmp = tmp.name
 
-        # Transcreve com faster-whisper (retorna gerador de segmentos)
-        segmentos, _ = MODELO.transcribe(
-            caminho_tmp,
+        # Pré-processa o áudio para WAV (necessario para o openai-whisper)
+        caminho_processado = converter_para_wav(caminho_tmp)
+
+        # Transcreve com openai-whisper (retorna dicionario com "text")
+        resultado = MODELO.transcribe(
+            caminho_processado,
             language="pt",
             temperature=0,
-            condition_on_previous_text=False,
-            vad_filter=True
+            condition_on_previous_text=False
         )
-        texto = "".join(segment.text for segment in segmentos).strip()
+        texto = resultado["text"].strip()
 
         return jsonify({"texto": texto})
 
@@ -67,6 +87,13 @@ def transcrever():
             try:
                 if os.path.exists(caminho_tmp):
                     os.remove(caminho_tmp)
+            except OSError:
+                pass
+        if caminho_tmp:
+            caminho_conv = os.path.splitext(caminho_tmp)[0] + "_converted.wav"
+            try:
+                if os.path.exists(caminho_conv):
+                    os.remove(caminho_conv)
             except OSError:
                 pass
 
