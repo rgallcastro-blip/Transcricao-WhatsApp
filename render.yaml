@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: transcricao-whatsapp
+    env: python
+    buildCommand: "./build.sh"
+    startCommand: "gunicorn servico_transcricao:app"
