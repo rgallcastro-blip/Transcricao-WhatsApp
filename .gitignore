@@ -1,0 +1,8 @@
+node_modules/
+.wwebjs_auth/
+.wwebjs_cache/
+__pycache__/
+audios_temp/
+*.pyc
+.DS_Store
+.env
