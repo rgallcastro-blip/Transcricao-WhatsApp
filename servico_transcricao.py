@@ -7,7 +7,7 @@ import whisper
 app = Flask(__name__)
 
 # Carrega o modelo uma única vez ao iniciar o servidor
-MODELO = whisper.load_model("medium")
+MODELO = whisper.load_model("base")
 
 
 def converter_para_wav(caminho_entrada):
