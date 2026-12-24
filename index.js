@@ -9,9 +9,11 @@ const execFilePromise = util.promisify(execFile);
 
 // ==================== CONFIGURAÇÃO ====================
 
-// Horário de almoço (24h)
-const HORARIO_ALMOCO_INICIO = 12; // 12:00
-const HORARIO_ALMOCO_FIM = 13;    // 14:00
+// Horário de almoço (24h) - pode ser configurado via dashboard
+let HORARIO_ALMOCO_INICIO = 12; // hora de início
+let HORARIO_ALMOCO_INICIO_MIN = 0; // minuto de início
+let HORARIO_ALMOCO_FIM = 13;    // hora de término
+let HORARIO_ALMOCO_FIM_MIN = 0; // minuto de término
 
 // Mensagem de resposta automática do almoço
 const MENSAGEM_ALMOCO =
@@ -77,7 +79,15 @@ const server = http.createServer((req, res) => {
 
   if (url === '/api/status') {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(JSON.stringify({ transcricaoHabilitada, servicoUrl: SERVICO_TRANSCRICAO_URL }));
+    res.end(JSON.stringify({
+      transcricaoHabilitada,
+      servicoUrl: SERVICO_TRANSCRICAO_URL,
+      almocoHabilitado: true,
+      inicioHora: HORARIO_ALMOCO_INICIO,
+      inicioMin: HORARIO_ALMOCO_INICIO_MIN,
+      fimHora: HORARIO_ALMOCO_FIM,
+      fimMin: HORARIO_ALMOCO_FIM_MIN
+    }));
     return;
   }
 
@@ -86,6 +96,27 @@ const server = http.createServer((req, res) => {
     log('SISTEMA', `Transcrição ${transcricaoHabilitada ? 'habilitada' : 'desabilitada'} via dashboard`);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ transcricaoHabilitada }));
+    return;
+  }
+
+  if (url === '/api/config-almoco' && method === 'POST') {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const dados = JSON.parse(body);
+        HORARIO_ALMOCO_INICIO = parseInt(dados.inicioHora) || 12;
+        HORARIO_ALMOCO_INICIO_MIN = parseInt(dados.inicioMin) || 0;
+        HORARIO_ALMOCO_FIM = parseInt(dados.fimHora) || 13;
+        HORARIO_ALMOCO_FIM_MIN = parseInt(dados.fimMin) || 0;
+        log('SISTEMA', `Horário de almoço atualizado: ${HORARIO_ALMOCO_INICIO}:${String(HORARIO_ALMOCO_INICIO_MIN).padStart(2,'0')} às ${HORARIO_ALMOCO_FIM}:${String(HORARIO_ALMOCO_FIM_MIN).padStart(2,'0')}`);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ erro: 'Dados inválidos' }));
+      }
+    });
     return;
   }
 
@@ -160,6 +191,14 @@ const server = http.createServer((req, res) => {
     <button class="btn" id="btn-toggle-transcricao">Alternar transcrição</button>
   </div>
 
+  <div class="card">
+    <h3>Horário de Almoço</h3>
+    <div id="status-almoco" class="valor">Carregando...</div>
+    <div class="label">Início: <input type="time" id="almoco-inicio"></div>
+    <div class="label">Término: <input type="time" id="almoco-fim"></div>
+    <button class="btn" id="btn-salvar-almoco">Salvar horário</button>
+  </div>
+
   <div class="logs">
     <div class="logs-header">
       Logs em tempo real
@@ -206,6 +245,13 @@ async function atualizar() {
     elUrl.textContent = dStatus.servicoUrl || '(não configurado)';
     elBtn.style.background = dStatus.transcricaoHabilitada ? '#c0392b' : '#1b7a3d';
 
+    const elAlmoco = document.getElementById('status-almoco');
+    elAlmoco.textContent = 'ATIVO';
+    elAlmoco.className = 'valor badge-ok';
+
+    document.getElementById('almoco-inicio').value = (dStatus.inicioHora || 12).toString().padStart(2,'0') + ':' + (dStatus.inicioMin || 0).toString().padStart(2,'0');
+    document.getElementById('almoco-fim').value = (dStatus.fimHora || 13).toString().padStart(2,'0') + ':' + (dStatus.fimMin || 0).toString().padStart(2,'0');
+
     document.getElementById('hora').textContent = new Date().toLocaleTimeString('pt-BR');
     document.getElementById('rodape').textContent = 'Última atualização: ' + new Date().toLocaleString('pt-BR');
   } catch (e) {
@@ -215,6 +261,18 @@ async function atualizar() {
 
 document.getElementById('btn-toggle-transcricao').addEventListener('click', async () => {
   await fetch('/api/toggle-transcricao', { method: 'POST' });
+});
+
+document.getElementById('btn-salvar-almoco').addEventListener('click', async () => {
+  const inicio = document.getElementById('almoco-inicio').value;
+  const fim = document.getElementById('almoco-fim').value;
+  const [ih, im] = inicio.split(':').map(Number);
+  const [fh, fm] = fim.split(':').map(Number);
+  await fetch('/api/config-almoco', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ inicioHora: ih, inicioMin: im, fimHora: fh, fimMin: fm })
+  });
 });
 
 setInterval(atualizar, 3000);
@@ -269,7 +327,9 @@ let BOT_START_TIME = null;
 // Evento: cliente pronto
 client.on('ready', () => {
   console.log('Cliente WhatsApp pronto! Bot ativo.');
-  console.log(`Horário de almoço: ${HORARIO_ALMOCO_INICIO}:00 às ${HORARIO_ALMOCO_FIM}:00`);
+  const iniMinStr = String(HORARIO_ALMOCO_INICIO_MIN).padStart(2, '0');
+  const fimMinStr = String(HORARIO_ALMOCO_FIM_MIN).padStart(2, '0');
+  console.log(`Horário de almoço: ${HORARIO_ALMOCO_INICIO}:${iniMinStr} às ${HORARIO_ALMOCO_FIM}:${fimMinStr}`);
   console.log(`Contato para transcrições: ${CONTATO_TRANSCRICAO}`);
   console.log('Transcrição de áudio: via Whisper local (gratuita)');
   console.log('Aguardando mensagens...\n');
@@ -281,7 +341,11 @@ client.on('ready', () => {
 function estaNoHorarioDeAlmoco() {
   const agora = new Date();
   const hora = agora.getHours();
-  return hora >= HORARIO_ALMOCO_INICIO && hora < HORARIO_ALMOCO_FIM;
+  const minuto = agora.getMinutes();
+  const minutosAgora = hora * 60 + minuto;
+  const inicioMinutos = HORARIO_ALMOCO_INICIO * 60 + HORARIO_ALMOCO_INICIO_MIN;
+  const fimMinutos = HORARIO_ALMOCO_FIM * 60 + HORARIO_ALMOCO_FIM_MIN;
+  return minutosAgora >= inicioMinutos && minutosAgora < fimMinutos;
 }
 
 // Formata telefone para o formato do WhatsApp
