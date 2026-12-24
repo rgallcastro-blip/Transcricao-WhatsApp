@@ -6,8 +6,8 @@ import whisper
 app = Flask(__name__)
 
 # Carrega o modelo uma única vez ao iniciar o servidor
-# "tiny" eh o modelo mais leve (cabe em menos RAM localmente)
-MODELO = whisper.load_model("tiny")
+# "base" oferece melhor qualidade que "tiny" e ainda roda bem localmente
+MODELO = whisper.load_model("base")
 
 def converter_para_wav(caminho_entrada):
     """Converte o áudio para WAV 16kHz mono, ideal para o Whisper."""
@@ -51,8 +51,9 @@ def transcrever():
         resultado = MODELO.transcribe(
             caminho_processado,
             language="pt",
-            temperature=0,
-            condition_on_previous_text=False
+            temperature=0.0,
+            condition_on_previous_text=True,
+            verbose=False
         )
         texto = resultado["text"].strip()
 
